@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { scene,canvas,patch,group,mesh,cord,beam,air,tau,pi,wind,animated,sin,cos,Pt,range,bake,ball,rand,V,glowMap } from './kit'
 import { fieldSite,ground } from './land'
-import { traveler } from './traveler'
+import { traveler,wauGrip } from './traveler'
 import { night } from './sky'
 
 function paintWau(colors:string[]){
@@ -31,10 +31,13 @@ function paintWau(colors:string[]){
  return new T.MeshLambertMaterial({map,side:T.DoubleSide,alphaTest:.41,emissiveMap:map,emissive:'#9f927e'})
 }
 const wau=[paintWau(['#bc1718','#ff6322','#0c5055']),paintWau(['#0d7397','#15415e','#e74727']),paintWau(['#52347b','#d7183d','#f9ab23'])]
+function sail(w:number,u:number,v:number):Pt{
+ return [(u-.5)*w,(v-.5)*w*.75,w*(.087*cos((u-.5)*pi)-.07*(v-.5)**2)]
+}
 export function kite(parent:T.Object3D,w:number,n:number,fly=false){
  const g=group(parent)
- mesh(g,patch(20,12,(u,v)=>[(u-.5)*w,(v-.5)*w*.75,w*(.087*cos((u-.5)*pi)-.07*(v-.5)**2)]),wau[n])
- beam(g,'#ffbf48',[0,-w*.414,0],[0,w*.414,0],w*.009)
+ mesh(g,patch(20,12,(u,v)=>sail(w,u,v)),wau[n])
+ cord(g,'#ffbf48',Array.from({length:13},(_,i)=>sail(w,.5,i/12)),w*.009,16)
  for(const sign of [-1,1]){
   const a=sign*w*.479
   const tail=mesh(g,patch(1,34,()=>[0,0,0]),sign===1?'#f9aa1c':'#ee2f16')
@@ -50,12 +53,24 @@ export function kite(parent:T.Object3D,w:number,n:number,fly=false){
  }
  return g
 }
-export const glider=kite(traveler,4.52,0,true)
-glider.position.set(0,2.64,-.12);glider.rotation.x=-1.38
+export const glider=group(traveler)
+const span=4.52,wing=kite(glider,span,0,true)
+wing.position.set(0,2.64,-.12);wing.rotation.x=-1.38
+wing.updateMatrix()
+const [gx,gy,gz]=wauGrip
+const frame=group(glider)
+cord(frame,'#9d4a1e',[[-gx,gy,gz],[-.32,gy,gz-.03],[0,gy,gz-.32],[.32,gy,gz-.03],[gx,gy,gz]],.032,24)
 for(const s of [-1,1]){
- beam(glider,'#583620',[s*.49,-.24,0],[s*.49,.23,-.65],.022)
- beam(glider,'#583620',[s*.49,.82,0],[s*.49,.23,-.65],.022)
+ const end:Pt=[s*(gx+.125),gy,gz]
+ beam(frame,'#40251c',[s*(gx-.11),gy,gz],end,.042)
+ for(const dx of [-.11,.105,.15])ball(frame,'#ffbe41',s*(gx+dx),gy,gz,.019,.052,.052)
+ for(const v of [6/12,9/12]){
+  const point=V(...sail(span,.5+s*.2,v)).applyMatrix4(wing.matrix).toArray()
+  beam(frame,'#61351c',end,point,.026)
+  ball(frame,'#ffbe41',...point,.062,.062,.062)
+ }
 }
+bake(frame)
 export function makeKites(){
  for(const [x,y,z,w,n] of [[-9.1,27,-61,8.34,0],[-11,21,-77,4.9,1],[45,18,-36,7.15,2],[62,15,6,5.8,1],[52,16,-10,6.5,0],[-134,32,-99,13,2],[-103,37,-58,10,1],[-115,42,-92,11,0],[48,35,-89,6,0],[52,20,72,8,1]]){
   const g=kite(scene,w,n);g.position.set(x,y,z)

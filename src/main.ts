@@ -4,6 +4,7 @@ import {axle} from './bicycle'
 import {hibiscus} from './flowers'
 import {ducks} from './ducks'
 import {ride,delta} from './ride'
+import {walkSpeed,runSpeed} from './stride'
 import {plantReeds,updateReeds} from './reeds'
 import * as T from 'three'
 import {scene,V,time,animated,sin,cos,pi,wind,solids,clamp,mix,mesh,glowMap} from './kit'
@@ -49,16 +50,19 @@ let here=0,freeLook=0,cinemaTime=0,grade=0
 const velocity=V(),direction=V()
 const contact=mesh(scene,new T.PlaneGeometry(1.08,2.39).rotateX(-pi*.5),new T.MeshBasicMaterial({map:glowMap,color:'#3b1a0c',transparent:true,depthWrite:false}),0,0,0,false)
 
-function toggle(next:Mode){
- ride.reset();grade=cinemaTime=0;velocity.setScalar(0);speed=0
+function toggle(next:Mode,direct=false){
  if(mode==='fly'){
-  falling=!falling||next==='bike'
-  if(next==='bike')landAs='bike'
+  if(next==='fly')falling=!falling
+  else{falling=true;landAs=next}
   if(!falling)lift=Math.max(1,player.y-floor(player.x,player.z,player.y))
- }else if(next==='fly'){
-  landAs=mode;mode='fly';lift=6;falling=false
- }else mode=next===mode?'walk':next
- updateHUD(mode)
+ }else{
+  if(direct&&mode===next)return
+  ride.reset();grade=cinemaTime=0;velocity.setScalar(0);speed=0
+  if(next==='fly'){
+   landAs=mode;mode='fly';lift=6;falling=false
+  }else mode=next===mode?'walk':next
+ }
+ updateHUD(mode,falling,landAs)
 }
 function travel(index:number){
  follow.reset()
@@ -111,7 +115,7 @@ screen.addEventListener('wheel',e=>{zoom=clamp(zoom+e.deltaY*.0008,.69,1.62)},{p
 function move(dt:number){
  const fly=mode==='fly',bike=mode==='bike'
  const key=(...codes:string[])=>Number(codes.some(c=>keys.has(c)))
- const fast=key('ShiftLeft','ShiftRight'),down=key('ControlLeft','ControlRight')
+ const fast=key('ShiftLeft','ShiftRight'),down=key('ControlLeft','ControlRight','KeyZ')
  const orbit=key('KeyQ')-key('KeyE')
  if(orbit){freeLook=2.6;ride.cinema=false;yaw+=orbit*dt*1.7}
  const x=key('KeyD','ArrowRight')-key('KeyA','ArrowLeft')+stick.x
@@ -133,7 +137,7 @@ function move(dt:number){
   }else if(speed>.08)freeLook-=dt
  }else{
   direction.set(cos(yaw)*x+sin(yaw)*z,0,cos(yaw)*z-sin(yaw)*x).clampLength(0,1)
-  direction.multiplyScalar(fly?13+fast*8:3.8+fast*3.5)
+  direction.multiplyScalar(fly?13+fast*8:fast?runSpeed:walkSpeed)
   velocity.lerp(direction,1-Math.exp(-dt*(fly?3.8:13)))
   speed=velocity.length()
   if(speed>.06)heading+=delta(Math.atan2(-velocity.x,-velocity.z),heading)*(1-Math.exp(-dt*(fly?5:12)))
@@ -171,7 +175,11 @@ function move(dt:number){
  if(fly){
   if(falling){
    player.y=Math.max(y,player.y-dt*12)
-   if(player.y<=y+.025){mode=landAs;falling=false;updateHUD(mode)}
+   if(player.y<=y+.025){
+    mode=landAs;falling=false
+    velocity.clampLength(0,mode==='bike'?0:fast?runSpeed:walkSpeed)
+    speed=velocity.length();updateHUD(mode)
+   }
   }else{
    lift=clamp(lift+(fast-down)*dt*10,1.25,73)
    const dest=clamp(lift+Math.max(0,ground(player.x,player.z)),y+1.23,83)
@@ -179,7 +187,7 @@ function move(dt:number){
    player.y=Math.max(y+.45,player.y)
   }
  }else {
-  if(player.y-y>3){mode='fly';falling=true;landAs=bike?'bike':'walk';updateHUD(mode)}
+  if(player.y-y>3){mode='fly';falling=true;landAs=bike?'bike':'walk';updateHUD(mode,falling,landAs)}
   else if(bike){
    const dx=sin(heading)*axle,dz=cos(heading)*axle
    const front=floor(player.x-dx,player.z-dz,player.y),rear=floor(player.x+dx,player.z+dz,player.y)

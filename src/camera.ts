@@ -19,7 +19,7 @@ export function followCamera(camera:PerspectiveCamera){
   preset=(preset+1)%presets.length
   return presets[preset].name
  }
- let distance=0
+ let distance=0,lastHeight=0
  function update(dt:number,heading:number,pitch:number,zoom:number,flight:number,speed:number){
   const p=presets[preset],narrow=clamp((1.22-camera.aspect)*.85)
   const ease=snap?1:1-Math.exp(-dt*5.6)
@@ -36,7 +36,7 @@ export function followCamera(camera:PerspectiveCamera){
   const height=Math.max(2.12,offset+distance*sin(angle))
   // Test the raised, damped eye, since a hillside can lift the camera
   // into an overhang that was well above the nominal arm.
-  const proposed=Math.min(desired,mix(arm,desired,ease))
+  const proposed=Math.min(desired,mix(arm,desired,snap?1:1-Math.exp(-dt*10)))
   const steps=Math.ceil(proposed/.48)
   let minSlope=-.67/proposed
   for(let i=1;i<=steps;i++){
@@ -45,7 +45,9 @@ export function followCamera(camera:PerspectiveCamera){
    minSlope=Math.max(minSlope,(ground+.42-focus.y)/d)
   }
   const floorY=focus.y+minSlope*proposed+1.62
-  const raised=Math.max(floorY,mix(eye,player.y+height,snap?1:1-Math.exp(-dt*8)))
+  const climb=(player.y-lastHeight)*flight
+  lastHeight=player.y
+  const raised=Math.max(floorY,mix(eye+climb,player.y+height,snap?1:1-Math.exp(-dt*8)))
   const safe=clip(player,obstacles,dx,dz,proposed,raised)
   // Retract immediately, ease back out. Never interpolate world positions
   // through the inside of a bend or across fast travel.

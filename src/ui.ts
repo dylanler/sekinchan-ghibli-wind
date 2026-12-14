@@ -6,7 +6,7 @@ import '@fontsource/dm-sans/latin-800.css'
 import '@fontsource/eb-garamond/latin-800-italic.css'
 import {ride} from './ride'
 import './style.css'
-import { createElement,Sun,Sunset,Sunrise,Moon,Volume2,VolumeX,Camera,View,EyeOff,RotateCcw,ChevronDown,X,Wind,Check,Pause,Play,Bike,Feather,ArrowDown,ArrowUp,Map as MapIcon,Gauge,Clapperboard,Route,Move,Mouse, type IconNode } from 'lucide'
+import { createElement,Sun,Sunset,Sunrise,Moon,Volume2,VolumeX,Camera,View,EyeOff,RotateCcw,ChevronDown,X,Wind,Check,Pause,Play,Bike,Feather,Footprints,ArrowDown,ArrowUp,Map as MapIcon,Gauge,Clapperboard,Route,Move,Mouse, type IconNode } from 'lucide'
 import {clamp,wind} from './kit'
 import {mood,moods,setLighting} from './sky'
 import {count,spots,totals} from './places'
@@ -51,14 +51,22 @@ export function clickWorld(){
  if(modal==='weather')changeModal()
  else if(hidden)toggleHUD()
 }
-export function updateHUD(mode:Mode){
+const modes=['walk','bike','fly'] as const
+export function updateHUD(mode:Mode,falling=false,landAs:Mode='walk'){
  const fly=mode==='fly',bike=mode==='bike'
+ for(const m of modes){
+  const button=query('mode-'+m)
+  button.setAttribute('aria-pressed',String(m===mode))
+  button.classList.toggle('landing',falling&&m===landAs)
+ }
+ query('wau-action').textContent=!fly?'Fly wau':falling?'Resume flight':'Land wau'
  query('speedometer').hidden=!bike
  query('cruise').hidden=query('cinema').hidden=!bike
  query('up').hidden=bike
  query('hints').innerHTML=bike?
   hint('W','Pedal')+hint('A D','Steer')+hint('S','Brake')+hint('Space','Cruise')+hint('V','Cinema')+hint('C','Camera'):
-  hint('W A S D','Move')+hint('Shift',fly?'Rise':'Run')+hint('F',fly?'Land':'Fly')+(fly?hint('Ctrl','Descend'):'')+hint('B','Bicycle')+hint('H','Hide UI')
+  hint('W A S D',fly?'Glide':'Move')+(falling?`<span role="status">Landing ${landAs==='bike'?'on bicycle':'on foot'}</span>`:
+    fly?hint('Shift','Rise')+hint('Z','Descend'):hint('Shift','Hold to run'))+hint('C','Camera')+hint('H','Hide UI')
  query('flight').classList.toggle('active',fly);query('cycle').classList.toggle('active',bike)
  query('down').hidden=!fly
 }
@@ -79,11 +87,13 @@ export function updateMap(yaw:number){
  query('cinema').classList.toggle('active',ride.cinema)
  for(const k of document.querySelectorAll('kbd')){
   const name=k.dataset.key!
-  k.classList.toggle('down',keys.has(name.length===1?'Key'+name:name))
+  const pressed=name==='Shift'?keys.has('ShiftLeft')||keys.has('ShiftRight'):
+   keys.has(/^\d$/.test(name)?'Digit'+name:name.length===1?'Key'+name:name)
+  k.classList.toggle('down',pressed)
  }
  for(let i=0;i<2;i++)query('count'+i).textContent=String(count[i])
 }
-export function initHUD(toggle:(m:Mode)=>void,travel:(i:number)=>void,cruise:()=>void,cinema:()=>void,capture:()=>void,preset:()=>void,reset:()=>void){
+export function initHUD(toggle:(m:Mode,direct?:boolean)=>void,travel:(i:number)=>void,cruise:()=>void,cinema:()=>void,capture:()=>void,preset:()=>void,reset:()=>void){
  const root=document.createElement('div');root.id='hud'
  root.innerHTML=`
  <header>
@@ -104,7 +114,14 @@ export function initHUD(toggle:(m:Mode)=>void,travel:(i:number)=>void,cruise:()=
   <input type="range" id="breeze" aria-label="Wind strength" min="0" max="100" value="52">
  </section>
  <button id="map" aria-label="Open world map (G)" title="World map (G)"><canvas id="mini" width="340" height="340"></canvas><b>N</b></button>
- <div id="hints"></div>
+ <div id="travel">
+  <div id="modes" role="group" aria-label="Travel mode">
+   <button id="mode-walk" aria-keyshortcuts="1">${key('1')}${icon(Footprints)}Walk / Run</button>
+   <button id="mode-bike" aria-keyshortcuts="2">${key('2')}${icon(Bike)}Bicycle</button>
+   <button id="mode-fly" aria-keyshortcuts="3">${key('3')}${icon(Feather)}<span id="wau-action">Fly wau</span></button>
+  </div>
+  <div id="hints"></div>
+ </div>
  <div id="speedometer" aria-label="Bicycle speed and distance">
   <svg viewBox="0 0 120 120" aria-hidden="true">
    <g transform="rotate(145 60 60)" fill="none" stroke-linecap="round">
@@ -130,9 +147,10 @@ export function initHUD(toggle:(m:Mode)=>void,travel:(i:number)=>void,cruise:()=
     <div>${icon(Gauge)} Cruise <span>Space</span></div>
     <div>${icon(Clapperboard)} Cinema <span>V</span></div>
     <div>${icon(Mouse)} Look around, zoom <span>Drag · Scroll</span></div>
-    <div>${icon(Bike)} Walk or cycle <span>B</span></div>
-    <div>${icon(Feather)} Fly or land <span>F</span></div>
-    <div>${icon(ArrowUp)} Rise, descend <span>Shift · Ctrl</span></div>
+    <div>${icon(Footprints)} On foot · hold Shift to run <span>1</span></div>
+    <div>${icon(Bike)} Bicycle · toggle with B <span>2</span></div>
+    <div>${icon(Feather)} Fly wau or land <span>3 · F</span></div>
+    <div>${icon(ArrowUp)} Rise, descend <span>Shift · Z</span></div>
     <div>${icon(View)} Camera preset <span>C</span></div>
     <div>${icon(EyeOff)} Hide interface <span>H</span></div>
     <div>${icon(Camera)} Save PNG <span>P</span></div>
@@ -171,15 +189,24 @@ export function initHUD(toggle:(m:Mode)=>void,travel:(i:number)=>void,cruise:()=
  for(const id of ['resume','close','closeMap','closeWeather'])query(id).onclick=()=>changeModal()
  query('shade').onclick=e=>{if(e.target===query('shade'))changeModal()}
  document.querySelectorAll<HTMLButtonElement>('#destinations button').forEach((b,i)=>b.onclick=()=>{changeModal();travel(i)})
+ modes.forEach(m=>{
+  const button=query('mode-'+m)
+  button.onclick=e=>{
+   toggle(m,true)
+   if(e.detail)button.blur()
+  }
+ })
  window.addEventListener('keydown',e=>{
   if(e.altKey||e.metaKey||e.ctrlKey&&['KeyP','KeyR','KeyH','KeyC','KeyM','KeyG'].includes(e.code))return
   const code=e.code
+  if(code==='Space'&&e.target instanceof HTMLButtonElement&&e.target.matches(':focus-visible'))return
   if(code==='Space'||code.startsWith('Arrow'))e.preventDefault()
   if(e.repeat)return
   if(code==='Escape'){if(hidden)toggleHUD();else changeModal(modal?'':'pause');return}
   if(code==='KeyG'&&!hidden){changeModal(modal==='map'?'':'map');return}
   if(paused)return
   keys.add(code)
+  if(!e.ctrlKey&&/^Digit[123]$/.test(code))toggle(modes[Number(code[5])-1],true)
   if(code==='KeyB')toggle('bike')
   if(code==='KeyF')toggle('fly')
   if(code==='Space')cruise()

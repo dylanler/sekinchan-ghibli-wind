@@ -3,6 +3,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { scene,Pt,V,tau,pi,abs,sin,cos,group,mesh,box,ball,ring,beam,cord,tube,bake,patch,air,wind,canvas,clamp,mix,finish } from './kit'
 import { bicycle,grip,radius,crankLength } from './bicycle'
 import { makeCape } from './songket'
+import {gait,hipHeight,stepPose} from './stride'
 const skin='#e59c61',dark='#432525',hair=finish('#291d22',.51),shirt='#fff2ca',teal='#1c3851',cuff='#355164',socks='#ffefca',leather=finish('#843d1d',.54),brass=finish('#f4b03e',.28,.78),red='#d91d15'
 export const traveler=group(scene)
 const body=group(traveler),jacket=group(body)
@@ -97,7 +98,7 @@ function limb(side:number,leg:boolean){
   tube(top,'#ffdfa1',0,-.222,0,.098,.103,.065)
   ball(top,skin,0,-.267,0,.064,.103,.063)
   beam(lower,skin,[0,0,0],[0,-.245,0],.063,.041,12)
-  ball(lower,skin,0,-.281,-.011,.052,.075,.057)
+  ball(lower,skin,0,-.281,0,.058,.075,.064)
   ball(lower,skin,-.033*side,-.265,-.044,.026,.04,.033)
   tube(lower,side===1?red:leather,0,-.213,0,.049,.054,.031)
  }
@@ -109,8 +110,10 @@ model()
 const cape=makeCape(traveler)
 const {bike,wheels,crank}=bicycle(traveler)
 export type Mode='walk'|'bike'|'fly'
-let cycle=.82,rotation=0
+export const wauGrip:Pt=[.47,1.72,-.4]
+let cycle=.82,rotation=0,phase=0
 const down=V(0,-1,0)
+const collar=V()
 export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,lean=0,pedaling=false,grade=0){
  const ride=mode==='bike',fly=mode==='fly'
  bike.visible=ride
@@ -120,44 +123,50 @@ export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,le
   if(pedaling)cycle-=dt*Math.min(10,speed*1.25)
   for(const w of wheels)w.rotation.x=rotation
   crank.rotation.x=cycle
- }else cycle+=dt*7*clamp(speed/3,0,1.7)
- const walking=ride||fly?0:clamp(speed*.4)
- const hip=.858+(ride?.127:fly?.06:.038*abs(sin(cycle))*walking)
+ }
+ const motion=gait(ride||fly?0:speed)
+ const {move,run,rate}=motion
+ phase=(phase+dt*rate)%1
+ const pump=cos(tau*phase)*move
+ const hip=ride?.985:fly?.918:hipHeight(phase,motion)
  body.position.set(0,hip+.006*sin(t*2.7),ride?.132:0)
- body.rotation.x=ride?-.32:fly?-.23:-.085*walking
- body.rotation.y=sin(cycle)*.08*walking
- jacket.rotation.z=.016*sin(t*1.8)
+ body.rotation.x=ride?-.32:fly?-.23:-move*.06-run*(.28+.035*sin(phase*tau*2))
+ body.rotation.y=pump*(.07+.105*run)
+ jacket.rotation.z=.016*sin(t*1.8)+run*.047*sin(phase*tau)
  for(const {side:s,joint,lower,foot} of legs){
   const stride=sin(cycle)*s
   joint.position.set(s*(ride?.155:.12),hip,ride?.139:0)
-  if(ride){
+  if(fly){
+   joint.rotation.set(-.39+.13*sin(t*2+s),0,s*.064)
+   lower.rotation.x=-.29
+   foot.rotation.x=0
+  }else{
    const length=.387,shin=.37
-   const drop=hip-(.35+.108+crankLength*s*cos(cycle))
-   const ahead=.139-(crankLength*stride+.044)
+   const step=ride?{height:.35+.108+crankLength*s*cos(cycle),ahead:.139-(crankLength*stride+.044),toe:.092*stride}:
+    stepPose((phase+(s>0?0:.5))%1,motion)
+   const drop=hip-step.height,ahead=step.ahead
    const bend=Math.acos(clamp((drop*drop+ahead*ahead-length*length-shin*shin)/(2*length*shin),-1,1))
    joint.rotation.set(Math.atan2(ahead,drop)+Math.atan2(shin*sin(bend),length+shin*cos(bend)),0,0)
    lower.rotation.x=-bend
-   foot.rotation.x=bend-joint.rotation.x+.092*stride
-  }else{
-   joint.rotation.set(fly?-.39+.13*sin(t*2+s):walking*stride*.56,0,s*.064)
-   lower.rotation.x=fly?-.29:-(.045+walking*.66*clamp(cos(cycle)*s))
-   foot.rotation.x=0
+   foot.rotation.x=bend-joint.rotation.x+step.toe
   }
  }
  for(const {side:s,joint,lower} of arms){
-  if(ride){
-   const reach=V(grip[0]*s,grip[1],grip[2]).sub(body.position).applyQuaternion(body.quaternion.clone().invert()).sub(joint.position)
+  if(ride||fly){
+   const [x,y,z]=fly?wauGrip:grip
+   const reach=V(x*s,y,z).sub(body.position).applyQuaternion(body.quaternion.clone().invert()).sub(joint.position)
    const axis=reach.clone().normalize(),length=reach.length()
-   const elbow=V(.238*s,-1,.54)
+   const elbow=fly?V(.9*s,-1,.12):V(.238*s,-1,.54)
    elbow.addScaledVector(axis,-axis.dot(elbow)).normalize()
    const l=(.299**2-.281**2+length**2)/(2*length)
    elbow.multiplyScalar(Math.sqrt(Math.max(0,.299**2-l*l))).addScaledVector(axis,l)
    joint.quaternion.setFromUnitVectors(down,elbow.clone().normalize())
    lower.quaternion.setFromUnitVectors(down,reach.sub(elbow).normalize()).premultiply(joint.quaternion.clone().invert())
   }else{
-   joint.rotation.set(fly?2.36:-walking*sin(cycle)*s*.53,0,s*(fly?.59:.16+.035*sin(t*2.7)))
-   lower.rotation.set(fly?.21:.13+walking*.18,0,0)
+   joint.rotation.set(-pump*s*(.49+.43*run)-.64*run,0,s*(.16+.09*run+.035*sin(t*2.7)))
+   lower.rotation.set(.13+move*.18+run*(1.12-.26*pump*s),0,0)
   }
  }
- cape(t,dt,speed,heading,lean)
+ collar.set(0,.514,.14).applyQuaternion(body.quaternion).add(body.position)
+ cape(t,dt,speed,heading,lean,collar)
 }

@@ -53,7 +53,7 @@ export function makeCape(parent:T.Object3D){
  const cape=mesh(parent,patch(cols,rows,()=>[0,0,0]),fabric)
  cape.frustumCulled=false
  let sweep=.82,turn=0,flutter=0
- return (t:number,dt:number,speed:number,yaw:number,lean:number)=>{
+ return (t:number,dt:number,speed:number,yaw:number,lean:number,collar:T.Vector3)=>{
   const a=cape.geometry.attributes.position,ride=clamp(speed/11)
   const gust=sin(air.value*1.73)*.12+.06*sin(air.value*3.5)
   // Air speed stretches the train. Filter the crosswind and steering impulse
@@ -76,8 +76,8 @@ export function makeCape(parent:T.Object3D){
    const along=l*(.6+.31*ride)+(.074*sin(phase)+.047*fold)*u-.23*billow
    const x=width*v*(1-.17*Math.abs(sweep))-l*sweep*(.65+.18*u)+turn*u*u+.071*u*cos(phase)
    const drop=(.39-.19*ride+.32*(1-tension))*u**.65
-   const y=1.482-drop+billow+(.052+.093*tension)*u*sin(phase)+.05*fold*(u+.2)-.73*v*sweep*(u**.46)+.06*u*sin(t*2.54)
-   a.setXYZ(i,x,y,.14+along+width*v*sweep*.8*u)
+   const y=1.482+(collar.y-1.482)*(1-u)**2-drop+billow+(.052+.093*tension)*u*sin(phase)+.05*fold*(u+.2)-.73*v*sweep*(u**.46)+.06*u*sin(t*2.54)
+   a.setXYZ(i,x+collar.x*(1-u),y,collar.z+along+width*v*sweep*.8*u)
   }
   a.needsUpdate=true;cape.geometry.computeVertexNormals()
  }
