@@ -1,14 +1,22 @@
 import * as T from 'three'
 import { V,C,scene,grain,time,wind,air,animated,clamp,mix,rimColor,rimSun } from './kit'
 export const moods=[
- {name:'Morning Dew',top:'#1168d1',horizon:'#fce5b5',low:'#4cc8ff',mist:'#c0e0f1',shade:'#6688ad',milk:'#fffae1',sun:'#ffe7b9',sky:'#e2f6ff',ground:'#d8bfaa',power:2.94,fill:1.21,night:0},
- {name:'Golden Hour Sekinchan',top:'#086ed5',horizon:'#ffe6b6',low:'#ffda99',mist:'#d1dce2',shade:'#7189b0',milk:'#fff2ce',sun:'#ffd188',sky:'#fff1d9',ground:'#c9b3aa',power:3.94,fill:1.29,night:0},
- {name:'Twilight Rose',top:'#6556ad',horizon:'#ffbc83',low:'#fa8a97',mist:'#e5a4aa',shade:'#745297',milk:'#ffbbba',sun:'#ff9073',sky:'#efb5ca',ground:'#7e72ac',power:2.65,fill:1.18,night:.21},
- {name:'Firefly Night',top:'#081238',horizon:'#526997',low:'#174381',mist:'#334c78',shade:'#1f2a5c',milk:'#6684a3',sun:'#799bea',sky:'#7c98e0',ground:'#4468bb',power:.94,fill:.74,night:1}
+ {name:'Morning Dew',top:'#1168d1',horizon:'#fce5b5',low:'#4cc8ff',mist:'#c0e0f1',shade:'#6688ad',milk:'#fffae1',sun:'#ffe7b9',sky:'#e2f6ff',ground:'#d8bfaa',power:2.98,fill:1.21,night:0,monsoon:0,fog:.00255},
+ {name:'Golden Hour Sekinchan',top:'#0764ca',horizon:'#ffe2aa',low:'#ffcf82',mist:'#d6d7d6',shade:'#6c83ad',milk:'#fff0c6',sun:'#ffca7a',sky:'#fff0d4',ground:'#caa99a',power:4.08,fill:1.27,night:0,monsoon:0,fog:.00266},
+ {name:'Monsoon Senja',top:'#1b314c',horizon:'#df8f63',low:'#486c86',mist:'#8197a8',shade:'#2d3f58',milk:'#f2c199',sun:'#ff9d5c',sky:'#90aec6',ground:'#566972',power:2.35,fill:1.06,night:.14,monsoon:1,fog:.00385},
+ {name:'Twilight Rose',top:'#5c4aa6',horizon:'#ffb77d',low:'#f68294',mist:'#df9ea6',shade:'#6b4b90',milk:'#ffb6b5',sun:'#ff886a',sky:'#edb0c7',ground:'#786ca8',power:2.74,fill:1.16,night:.24,monsoon:0,fog:.00295},
+ {name:'Firefly Night',top:'#071033',horizon:'#4a6292',low:'#153e7b',mist:'#2c4470',shade:'#1a2554',milk:'#6381a4',sun:'#7ea1f0',sky:'#7a97e2',ground:'#4063b5',power:1.02,fill:.76,night:1,monsoon:0,fog:.00315}
 ]
-export let mood=0
+export let mood=1
 export const night={value:0}
+export const monsoon={value:0}
+export const fogScale={value:1}
+export const rimBoost={value:1}
 const colors=['top','horizon','low','milk','shade'] as const
+const moodColors=moods.map(m=>({
+ top:C(m.top),horizon:C(m.horizon),low:C(m.low),mist:C(m.mist),
+ shade:C(m.shade),milk:C(m.milk),sun:C(m.sun),sky:C(m.sky),ground:C(m.ground)
+}))
 const clouds=new T.TextureLoader().load('/clouds.png')
 clouds.wrapS=T.RepeatWrapping;clouds.minFilter=T.LinearMipMapLinearFilter
 export const skyVars={
@@ -73,42 +81,95 @@ Object.assign(sun.shadow.camera,{left:-26,right:26,top:26,bottom:-26,near:5,far:
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.normalBias=.014;sun.shadow.bias=-.000074;sun.shadow.radius=2
 let center=V(),dir=V(),goal=V()
+const _right=V(),_up=V()
+const sunAngles:[number,number,number][]=[
+ [-.8,.86,-.58],
+ [-.69,.37,-.86],
+ [-.84,.24,-.68],
+ [-.8,.16,-.58],
+ [-.8,.55,-.58]
+]
 export function setLighting(index:number,instant=false){
- mood=index
- goal.set(mood===1?-.69:-.8,[.86,.37,.16,.55][mood],mood===1?-.86:-.58).normalize()
+ mood=clamp(index,0,moods.length-1)|0
+ const a=sunAngles[mood]
+ goal.set(a[0],a[1],a[2]).normalize()
  if(instant)dir.copy(goal)
  sun.shadow.needsUpdate=true;update(instant?1:0)
 }
 function update(f:number){
- const m=moods[mood]
+ const m=moods[mood],mc=moodColors[mood]
  night.value=mix(night.value,m.night,f)
- fog.color.lerp(C(m.mist),f)
+ monsoon.value=mix(monsoon.value,m.monsoon,f)
+ fog.color.lerp(mc.mist,f)
+ fog.density=mix(fog.density,m.fog*fogScale.value,f||.18)
  for(const k of colors){
   const name='u'+k[0].toUpperCase()+k.slice(1)
-  ;(skyVars[name as keyof typeof skyVars].value as T.Color).lerp(C(m[k]),f)
+  ;(skyVars[name as keyof typeof skyVars].value as T.Color).lerp(mc[k],f)
  }
- hemi.color.lerp(C(m.sky),f);hemi.groundColor.lerp(C(m.ground),f)
- sun.color.lerp(C(m.sun),f);sun.intensity=mix(sun.intensity,m.power,f)
+ hemi.color.lerp(mc.sky,f);hemi.groundColor.lerp(mc.ground,f)
+ sun.color.lerp(mc.sun,f);sun.intensity=mix(sun.intensity,m.power,f)
  hemi.intensity=mix(hemi.intensity,m.fill,f)
  dir.lerp(goal,f).normalize()
  skyVars.uSun.value.copy(dir)
- rimSun.value.copy(dir);rimColor.value.copy(sun.color).multiplyScalar(sun.intensity*.38)
- scene.environmentIntensity=mix(scene.environmentIntensity,.46-.29*night.value,f)
+ rimSun.value.copy(dir);rimColor.value.copy(sun.color).multiplyScalar(sun.intensity*.41*rimBoost.value)
+ scene.environmentIntensity=mix(scene.environmentIntensity,.48-.29*night.value-.06*monsoon.value,f)
  sun.position.copy(center).addScaledVector(dir,100);sun.target.position.copy(center)
 }
 export function followLight(pos:T.Vector3){
- // Snap the projected focus to a shadow texel, in light space.
- const right=V(dir.z,0,-dir.x).normalize(),up=V().crossVectors(dir,right)
+ // Snap the projected focus to a shadow texel, in light space (zero per-frame allocations).
+ _right.set(dir.z,0,-dir.x).normalize()
+ _up.crossVectors(dir,_right)
  const step=52/sun.shadow.mapSize.x
  center.copy(pos)
- for(const axis of [right,up]){
-  const d=pos.dot(axis)
-  center.addScaledVector(axis,Math.round(d/step)*step-d)
- }
+ const dr=pos.dot(_right)
+ center.addScaledVector(_right,Math.round(dr/step)*step-dr)
+ const du=pos.dot(_up)
+ center.addScaledVector(_up,Math.round(du/step)*step-du)
  update(0)
 }
+// Ethereal volumetric sunlight shafts drifting softly across the Sekinchan sky horizon.
+const shaftRig=new T.Group()
+shaftRig.renderOrder=3
+const shaftMat=new T.ShaderMaterial({
+ transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending,
+ uniforms:{uColor:rimColor,uNight:night,uMonsoon:monsoon,uTime:time},
+ vertexShader:`varying vec2 vUv; varying float vFade;
+  void main(){
+   vUv=uv;
+   vec4 wp=modelMatrix*vec4(position,1.);
+   vec3 viewDir=normalize(cameraPosition-wp.xyz);
+   vec3 n=normalize(mat3(modelMatrix)*normal);
+   vFade=pow(abs(dot(viewDir,n)),.55);
+   gl_Position=projectionMatrix*viewMatrix*wp;
+  }`,
+ fragmentShader:`varying vec2 vUv; varying float vFade;
+  uniform vec3 uColor; uniform float uNight,uMonsoon,uTime;
+  void main(){
+   float across=pow(max(0.,sin(vUv.x*3.14159265)),3.4);
+   float vertical=smoothstep(0.,.45,vUv.y)*(1.-smoothstep(.52,1.,vUv.y));
+   float shimmer=.85+.15*sin(vUv.x*7.+uTime*.4);
+   float strength=(1.-uNight*.9)*(.032+.022*uMonsoon);
+   float alpha=across*vertical*vFade*shimmer*strength;
+   gl_FragColor=vec4(uColor*vec3(1.12,.96,.78),alpha);
+  }`
+})
+for(let i=0;i<7;i++){
+ const w=18+i*3.5,h=88+i*6
+ const g=new T.PlaneGeometry(w,h)
+ const m=new T.Mesh(g,shaftMat)
+ m.position.set(-72+i*24,38,-85-i*14)
+ m.rotation.set(.18,.42+i*.06,-.32)
+ m.frustumCulled=false
+ shaftRig.add(m)
+}
+scene.add(shaftRig)
 setLighting(1,true)
-animated.push((_,dt)=>{air.value+=dt*wind.value;update(clamp(dt*3))})
+animated.push((t,dt)=>{
+ air.value+=dt*wind.value
+ update(clamp(dt*3))
+ shaftRig.position.set(center.x,0,center.z)
+ shaftRig.rotation.y=Math.sin(t*.07)*.04
+})
 
 // Capture just the dome and the bounced light from the paddies. Refilter once
 // per lighting preset, without fetching an HDRI or replacing the visible sky.

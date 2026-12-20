@@ -175,12 +175,16 @@ function tile(xs:number[],zs:number[]){
  land.setAttribute('color',new T.Float32BufferAttribute(colors,3))
  land.setAttribute('path',new T.Float32BufferAttribute(paths,4))
  const fine=group(scene)
- mesh(fine,land,groundMat,0,0,0,false)
+ const fineMesh=mesh(fine,land,groundMat,0,0,0,false)
+ fineMesh.updateMatrix();fineMesh.matrixAutoUpdate=false
  flood(land,fine)
+ fine.updateMatrix();fine.matrixAutoUpdate=false
  if(xs.length<3)return
  const coarse=group(scene),low=simplify(land,xs.length,zs.length)
- mesh(coarse,low,groundMat,0,0,0,false)
+ const coarseMesh=mesh(coarse,low,groundMat,0,0,0,false)
+ coarseMesh.updateMatrix();coarseMesh.matrixAutoUpdate=false
  flood(low,coarse)
+ coarse.updateMatrix();coarse.matrixAutoUpdate=false
  tiles.push({cx:(xs[0]+xs.at(-1)!)/2,cz:(zs[0]+zs.at(-1)!)/2,fine,coarse})
 }
 export function makeLand(){

@@ -85,10 +85,12 @@ const surface=new T.ShaderMaterial({
   water=mix(water,vec3(.075,.23,.19),paddy);
   water*=light*(.89+.23*b.x+.15*a.g);
   vec3 col=mix(water,ref*vec3(.72,.95,1.),(fresnel+.19*paddy)*mix(.4,1.,shore+paddy*.64));
-  float spec=pow(max(0.,dot(ray,uSun)),175.);
+  float spec=pow(max(0.,dot(ray,uSun)),165.);
   float ripple=a.z-b.x*.64+.37*a.y;
-  float sunfleck=smoothstep(.327,.416,ripple);
-  col+=uMilk*(spec*4.+sunfleck*(.55+shore*1.46))*(1.-paddy*.86);
+  float sunfleck=smoothstep(.315,.412,ripple);
+  // Subtle sunlit caustics dancing across shallow paddy & coastal shelves.
+  float caust=pow(max(0.,sin(pos.x*2.4+clock*1.35+a.x*4.)*cos(pos.y*2.1-clock*1.1+b.y*4.)),3.)*(1.-smoothstep(.08,.75,depth))*light;
+  col+=uMilk*(spec*4.2+sunfleck*(.58+shore*1.52))*(1.-paddy*.84)+uMilk*caust*.16;
   float foam=abs(depth-.054+.092*a.x+.041*sin(4.*pos.y+clock*1.6));
   float lace=(1.-smoothstep(.005,.045,foam))*smoothstep(-.22,.06,b.g);
   col+=uMilk*(.51*lace+.17*(1.-smoothstep(.02,.17,depth)))*(1.-paddy);

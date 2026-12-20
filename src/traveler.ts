@@ -114,13 +114,16 @@ export const wauGrip:Pt=[.47,1.72,-.4]
 let cycle=.82,rotation=0,phase=0
 const down=V(0,-1,0)
 const collar=V()
-export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,lean=0,pedaling=false,grade=0){
+// Hoisted scratch math objects for zero-GC IK arm animation in the hot loop.
+const _reach=V(),_axis=V(),_elbow=V(),_elbowDir=V(),_forearm=V()
+const _invBodyQ=new T.Quaternion(),_invJointQ=new T.Quaternion()
+export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,lean=0,pedaling=false,grade=0,sprint=0){
  const ride=mode==='bike',fly=mode==='fly'
  bike.visible=ride
  traveler.rotation.set(grade,heading,lean,'YXZ')
  if(ride){
   rotation-=dt*speed/radius
-  if(pedaling)cycle-=dt*Math.min(10,speed*1.25)
+  if(pedaling)cycle-=dt*Math.min(13,speed*(1.25+sprint*.28))
   for(const w of wheels)w.rotation.x=rotation
   crank.rotation.x=cycle
  }
@@ -128,11 +131,11 @@ export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,le
  const {move,run,rate}=motion
  phase=(phase+dt*rate)%1
  const pump=cos(tau*phase)*move
- const hip=ride?.985:fly?.918:hipHeight(phase,motion)
- body.position.set(0,hip+.006*sin(t*2.7),ride?.132:0)
- body.rotation.x=ride?-.32:fly?-.23:-move*.06-run*(.28+.035*sin(phase*tau*2))
+ const hip=ride?.985+sprint*.035*Math.abs(sin(cycle)):fly?.918:hipHeight(phase,motion)
+ body.position.set(0,hip+.006*sin(t*2.7),ride?.132-sprint*.04:0)
+ body.rotation.x=ride?-.32-sprint*.13:fly?-.23:-move*.06-run*(.28+.035*sin(phase*tau*2))
  body.rotation.y=pump*(.07+.105*run)
- jacket.rotation.z=.016*sin(t*1.8)+run*.047*sin(phase*tau)
+ jacket.rotation.z=.016*sin(t*1.8)+run*.047*sin(phase*tau)+sprint*.042*sin(cycle)
  for(const {side:s,joint,lower,foot} of legs){
   const stride=sin(cycle)*s
   joint.position.set(s*(ride?.155:.12),hip,ride?.139:0)
@@ -151,17 +154,23 @@ export function pose(t:number,dt:number,mode:Mode,speed:number,heading:number,le
    foot.rotation.x=bend-joint.rotation.x+step.toe
   }
  }
+ _invBodyQ.copy(body.quaternion).invert()
  for(const {side:s,joint,lower} of arms){
   if(ride||fly){
    const [x,y,z]=fly?wauGrip:grip
-   const reach=V(x*s,y,z).sub(body.position).applyQuaternion(body.quaternion.clone().invert()).sub(joint.position)
-   const axis=reach.clone().normalize(),length=reach.length()
-   const elbow=fly?V(.9*s,-1,.12):V(.238*s,-1,.54)
-   elbow.addScaledVector(axis,-axis.dot(elbow)).normalize()
+   _reach.set(x*s,y,z).sub(body.position).applyQuaternion(_invBodyQ).sub(joint.position)
+   const length=_reach.length()||.0001
+   _axis.copy(_reach).divideScalar(length)
+   if(fly)_elbow.set(.9*s,-1,.12)
+   else _elbow.set(.238*s,-1,.54)
+   _elbow.addScaledVector(_axis,-_axis.dot(_elbow)).normalize()
    const l=(.299**2-.281**2+length**2)/(2*length)
-   elbow.multiplyScalar(Math.sqrt(Math.max(0,.299**2-l*l))).addScaledVector(axis,l)
-   joint.quaternion.setFromUnitVectors(down,elbow.clone().normalize())
-   lower.quaternion.setFromUnitVectors(down,reach.sub(elbow).normalize()).premultiply(joint.quaternion.clone().invert())
+   _elbow.multiplyScalar(Math.sqrt(Math.max(0,.299**2-l*l))).addScaledVector(_axis,l)
+   _elbowDir.copy(_elbow).normalize()
+   joint.quaternion.setFromUnitVectors(down,_elbowDir)
+   _forearm.copy(_reach).sub(_elbow).normalize()
+   _invJointQ.copy(joint.quaternion).invert()
+   lower.quaternion.setFromUnitVectors(down,_forearm).premultiply(_invJointQ)
   }else{
    joint.rotation.set(-pump*s*(.49+.43*run)-.64*run,0,s*(.16+.09*run+.035*sin(t*2.7)))
    lower.rotation.set(.13+move*.18+run*(1.12-.26*pump*s),0,0)

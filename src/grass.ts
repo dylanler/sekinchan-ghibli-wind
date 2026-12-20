@@ -106,6 +106,7 @@ function show(b:Batch,rangeLimit=0){
  g.setAttribute('tone',new T.InstancedBufferAttribute(new Float32Array(b.tones),4))
  g.instanceCount=b.positions.length/4
  const o=new T.Mesh(g,fields);o.receiveShadow=true
+ o.updateMatrix();o.matrixAutoUpdate=false
  g.boundingSphere=new T.Sphere().setFromPoints(Array.from({length:g.instanceCount},(_,i)=>V().fromArray(b.positions,i*4)))
  g.boundingSphere.radius+=3
  if(rangeLimit)tiles.push({o,rangeLimit,center:g.boundingSphere.center})

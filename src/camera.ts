@@ -14,24 +14,31 @@ export const presets=[
 export function followCamera(camera:PerspectiveCamera){
  const target=V()
  let preset=0,arm=0,angle=0,yaw=0,offset=0,eye=0,snap=true
- function reset(){preset=0;snap=true}
+ let fovBoost=0,fovImpulse=0,punchVel=0,punch=0
+ function reset(){preset=0;snap=true;punch=punchVel=fovImpulse=0}
  function cycle(){
   preset=(preset+1)%presets.length
   return presets[preset].name
  }
+ function setFovOffset(deg:number){fovBoost=clamp(deg,-10,16)}
+ function impulse(amount:number){punchVel+=amount;fovImpulse=clamp(fovImpulse+Math.abs(amount)*2.2,0,4.5)}
  let distance=0,lastHeight=0
  function update(dt:number,heading:number,pitch:number,zoom:number,flight:number,speed:number){
   const p=presets[preset],narrow=clamp((1.22-camera.aspect)*.85)
   const ease=snap?1:1-Math.exp(-dt*5.6)
+  // Damped spring impulse for takeoff, landing, bell & thermal lift feel.
+  punchVel+=(-36*punch-9.5*punchVel)*dt
+  punch+=punchVel*dt
+  fovImpulse*=Math.exp(-dt*4.5)
   yaw+=delta(heading,yaw)*(snap?1:1-Math.exp(-dt*15))
   angle=mix(angle,p.pitch+pitch+.105*flight,ease)
   distance=mix(distance,(p.distance+2.2*flight+.9*narrow)*zoom,ease)
   offset=mix(offset,(p.offset+.35*flight+.28*narrow)*Math.min(1.12,zoom),ease)
-  const fov=p.fov+8*narrow+1.8*clamp(speed/12)
+  const fov=clamp(p.fov+fovBoost+8*narrow+2.8*clamp(speed/14)+fovImpulse,42,88)
   camera.fov=mix(camera.fov,fov,ease)
   camera.updateProjectionMatrix()
 
-  focus.copy(player);focus.y+=1.09
+  focus.copy(player);focus.y+=1.09+punch*.16
   const dx=sin(yaw),dz=cos(yaw),desired=distance*cos(angle)
   const height=Math.max(2.12,offset+distance*sin(angle))
   // Test the raised, damped eye, since a hillside can lift the camera
@@ -56,9 +63,9 @@ export function followCamera(camera:PerspectiveCamera){
   target.copy(focus);target.y+=ratio*(offset-1.09)
   eye=Math.max(focus.y+minSlope*arm+1.62,focus.y+(raised-focus.y)*arm/proposed)
   eye=Math.max(eye,floor(player.x+dx*arm,player.z+dz*arm,player.y)+2.04)
-  camera.position.set(player.x+dx*arm,eye,player.z+dz*arm)
+  camera.position.set(player.x+dx*arm,eye+punch*.08,player.z+dz*arm)
   camera.lookAt(target)
   snap=false
  }
- return {reset,cycle,update}
+ return {reset,cycle,update,impulse,setFovOffset}
 }
